@@ -21,6 +21,24 @@ http {
     server {
         listen $PORT;
 
+        # CORS headers para permitir chamadas do frontend (ex: http://localhost:4200)
+        add_header Access-Control-Allow-Origin "http://localhost:4200" always;
+        add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+        add_header Access-Control-Allow-Headers "Content-Type, X-User-Code, X-Correlation-Id, Authorization" always;
+        add_header Access-Control-Allow-Credentials "true" always;
+
+        # Responde ao preflight OPTIONS sem encaminhar para o backend
+        if ($request_method = 'OPTIONS') {
+            add_header Access-Control-Allow-Origin "http://localhost:4200" always;
+            add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+            add_header Access-Control-Allow-Headers "Content-Type, X-User-Code, X-Correlation-Id, Authorization" always;
+            add_header Access-Control-Allow-Credentials "true" always;
+            add_header Access-Control-Max-Age 86400;
+            add_header Content-Length 0;
+            add_header Content-Type text/plain;
+            return 204;
+        }
+
         location = / {
             return 200 "Branchstorm API gateway\n";
             add_header Content-Type text/plain;
