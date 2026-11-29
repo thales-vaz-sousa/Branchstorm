@@ -18,18 +18,26 @@ http {
     uwsgi_temp_path       /tmp/uwsgi_temp;
     scgi_temp_path        /tmp/scgi_temp;
 
+    # CORS: permite origens do frontend local e de produção
+    map $http_origin $cors_origin {
+        default "";
+        "http://localhost:4200" "http://localhost:4200";
+        "https://www.branchstorm.tech" "https://www.branchstorm.tech";
+    }
+
     server {
         listen $PORT;
 
-        # CORS headers para permitir chamadas do frontend (ex: http://localhost:4200)
-        add_header Access-Control-Allow-Origin "http://localhost:4200" always;
+        # CORS headers
+        add_header Access-Control-Allow-Origin $cors_origin always;
         add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
         add_header Access-Control-Allow-Headers "Content-Type, X-User-Code, X-Correlation-Id, Authorization" always;
         add_header Access-Control-Allow-Credentials "true" always;
+        add_header Access-Control-Max-Age 86400 always;
 
         # Responde ao preflight OPTIONS sem encaminhar para o backend
         if ($request_method = 'OPTIONS') {
-            add_header Access-Control-Allow-Origin "http://localhost:4200" always;
+            add_header Access-Control-Allow-Origin $cors_origin always;
             add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
             add_header Access-Control-Allow-Headers "Content-Type, X-User-Code, X-Correlation-Id, Authorization" always;
             add_header Access-Control-Allow-Credentials "true" always;
