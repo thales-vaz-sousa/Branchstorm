@@ -19,6 +19,17 @@ namespace TeamServiceApi.Controllers
             return Ok(await teamService.CreateAsync(teamDto));
         }
 
+        [HttpGet]
+        public async Task<ActionResult<IEnumerable<TeamResult>>> FindTeamsByUser([FromQuery] string? userCode)
+        {
+            if (string.IsNullOrWhiteSpace(userCode))
+            {
+                return BadRequest("userCode query parameter is required");
+            }
+
+            return Ok(await teamService.FindByUserAsync(userCode));
+        }
+
         [HttpGet("{code}")]
         public async Task<ActionResult<TeamResult>> FindTeam([FromRoute] string code)
         {

@@ -7,6 +7,7 @@ namespace TeamApiClassLibrary.Team.Repositories
     {
         Task<TeamResult> CreateAsync(TeamDto teamDto);
         Task<TeamResult?> FindOneAsync(string code);
+        Task<IEnumerable<TeamResult>> FindByUserAsync(string userCode);
         Task<TeamResult> UpdateMembersAsync(string code, TeamDto teamDto);
     }
 }
