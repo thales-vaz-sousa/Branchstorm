@@ -11,8 +11,14 @@ namespace TeamApiClassLibrary.Team.Entities.Dtos
         [Required(ErrorMessage = "Name is required")]
         public string Name { get; init; }
 
-        [Required(ErrorMessage = "Description is required")]
-        public string Description { get; init; }
+        // Opcional: o frontend não envia descrição. Grava "" porque a coluna é NOT NULL.
+        private readonly string description = string.Empty;
+
+        public string? Description
+        {
+            get => description;
+            init => description = value ?? string.Empty;
+        }
 
         [Required(ErrorMessage = "Members collection is required")]
         public IEnumerable<TeamMember> Members { get; init; }
