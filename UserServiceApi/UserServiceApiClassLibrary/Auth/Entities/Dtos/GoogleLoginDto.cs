@@ -6,6 +6,7 @@ namespace UserApiClassLibrary.Auth.Entities.Dtos
     public record GoogleLoginDto
     {
         [Required(ErrorMessage = "credential is required")]
+        [MaxLength(8192, ErrorMessage = "credential is too long")]
         public string Credential { get; init; } = string.Empty;
     }
 }
