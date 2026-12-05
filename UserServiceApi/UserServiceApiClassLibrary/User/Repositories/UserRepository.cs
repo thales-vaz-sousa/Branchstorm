@@ -36,7 +36,7 @@ namespace UserApiClassLibrary.User.Repositories
             WHERE
                 (@Code IS NULL OR Code = @Code)
                 AND (@Name IS NULL OR Name LIKE '%' || @Name || '%')
-                AND (@Email IS NULL OR Email = @Email);
+                AND (@Email IS NULL OR Email = @Email COLLATE NOCASE);
         ";
 
         private const string FindOneSql = @"
