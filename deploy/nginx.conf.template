@@ -23,6 +23,8 @@ http {
         default "";
         "http://localhost:4200" "http://localhost:4200";
         "https://www.branchstorm.tech" "https://www.branchstorm.tech";
+        "https://branchstorm.tech" "https://branchstorm.tech";
+        "https://branchstorm-frontend.onrender.com" "https://branchstorm-frontend.onrender.com";
     }
 
     server {
@@ -34,6 +36,14 @@ http {
         add_header Access-Control-Allow-Headers "Content-Type, X-User-Code, X-Correlation-Id, Authorization" always;
         add_header Access-Control-Allow-Credentials "true" always;
         add_header Access-Control-Max-Age 86400 always;
+        add_header Vary Origin always;
+
+        # Preflight CORS: responde aqui mesmo com 204. Sem isso o OPTIONS vai para
+        # os serviços .NET, que respondem 405 e o navegador bloqueia a chamada.
+        # Os headers acima (nível server, com always) também valem para esta resposta.
+        if ($request_method = OPTIONS) {
+            return 204;
+        }
 
         location = / {
             return 200 "Branchstorm API gateway\n";
