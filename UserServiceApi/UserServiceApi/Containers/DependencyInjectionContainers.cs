@@ -1,5 +1,6 @@
 ﻿using BranchstormDomain.Infrastructure.Database;
 using BranchstormDomain.Infrastructure.Database.SqLite;
+using UserApiClassLibrary.Auth.Services;
 using UserApiClassLibrary.User.Repositories;
 using UserApiClassLibrary.User.Services;
 
@@ -15,6 +16,7 @@ public static class DependencyInjectionContaine
 
         services.UseUserService();
         services.UseUserRepository();
+        services.UseGoogleAuthService();
 
         return services;
     }
