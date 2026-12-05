@@ -115,6 +115,7 @@ classDiagram
     class TeamController {
         <<Microsserviço>>
         +POST /api/team
+        +GET /api/team?userCode= - equipes em que o usuário é membro
         +GET /api/team/code - dados dos membros no grupo
         +PATCH /api/team/code - atualiza membros no grupo
         <<Integração>> Busca os membros em lote no serviço de Usuários, numa única chamada de até 100 códigos ()

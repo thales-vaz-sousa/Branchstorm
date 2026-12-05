@@ -29,6 +29,16 @@ namespace TeamApiClassLibrary.Team.Services
             return teamRepository.FindOneAsync(code);
         }
 
+        public Task<IEnumerable<TeamResult>> FindByUserAsync(string userCode)
+        {
+            if (string.IsNullOrWhiteSpace(userCode))
+            {
+                throw new ArgumentException("UserCode cannot be null or empty.", nameof(userCode));
+            }
+
+            return teamRepository.FindByUserAsync(userCode);
+        }
+
         public async Task<TeamResult> UpdateMembersAsync(string code, TeamDto teamDto)
         {
             if (string.IsNullOrWhiteSpace(code))

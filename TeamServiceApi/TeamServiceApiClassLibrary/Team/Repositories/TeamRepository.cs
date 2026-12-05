@@ -64,6 +64,43 @@ namespace TeamApiClassLibrary.Team.Repositories
                 TeamCode = @TeamCode;
         ";
 
+        private const string FindTeamCodesByUserSql = @"
+            SELECT DISTINCT
+                t.Code
+            FROM
+                Teams t
+                INNER JOIN TeamMembers m ON m.TeamCode = t.Code
+            WHERE
+                m.UserCode = @UserCode
+            ORDER BY
+                t.Code;
+        ";
+
+        public async Task<IEnumerable<TeamResult>> FindByUserAsync(string userCode)
+        {
+            await using var connection = connectionDatabase.CreateConnection();
+            await connection.OpenAsync();
+
+            var codes = await connection.QueryAsync<string>(
+                FindTeamCodesByUserSql,
+                new { UserCode = userCode }
+            );
+
+            var teams = new List<TeamResult>();
+
+            foreach (var code in codes)
+            {
+                var team = await FindOneAsync(code);
+
+                if (team is not null)
+                {
+                    teams.Add(team);
+                }
+            }
+
+            return teams.OrderBy(team => team.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         public async Task<TeamResult> CreateAsync(TeamDto teamDto)
         {
             await using var connection = connectionDatabase.CreateConnection();
