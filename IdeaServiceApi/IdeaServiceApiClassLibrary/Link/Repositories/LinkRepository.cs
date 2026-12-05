@@ -153,6 +153,25 @@ namespace IdeaApiClassLibrary.Link.Repositories
                 AND Code <> @Code
                 AND Status <> @FinalStatus;
         ";
+        // Sobe pela árvore até a raiz (problema): é a raiz que diz de quem é a árvore.
+        private const string FindRootSql = @"
+            WITH RECURSIVE Ancestors(Code, FatherCode, AutorCode, TeamCode, Status, Depth) AS (
+                SELECT Code, FatherCode, AutorCode, TeamCode, Status, 0
+                FROM Links
+                WHERE Code = @Code
+
+                UNION ALL
+
+                SELECT Links.Code, Links.FatherCode, Links.AutorCode, Links.TeamCode, Links.Status, Ancestors.Depth + 1
+                FROM Links
+                INNER JOIN Ancestors ON Links.Code = Ancestors.FatherCode
+                WHERE Ancestors.Depth < 1000
+            )
+            SELECT Code, AutorCode, TeamCode
+            FROM Ancestors
+            WHERE FatherCode IS NULL
+            LIMIT 1;
+        ";
         private const string UpdateValidationSql = @"
             UPDATE
                 Links
@@ -211,6 +230,17 @@ namespace IdeaApiClassLibrary.Link.Repositories
             );
 
             return link with { History = history };
+        }
+
+        public async Task<LinkOwnership?> FindRootAsync(string code)
+        {
+            await using var connection = connectionDatabase.CreateConnection();
+            await connection.OpenAsync();
+
+            return await connection.QuerySingleOrDefaultAsync<LinkOwnership>(
+                FindRootSql,
+                new { Code = code }
+            );
         }
 
         public async Task<IEnumerable<LinkResult>> FindTreeAsync(string code)

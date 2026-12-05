@@ -1,3 +1,4 @@
+using BranchstormDomain.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +12,11 @@ namespace HypothesisServiceApi.Hypothesis.Services
             {
                 IConfiguration configuration = provider.GetRequiredService<IConfiguration>();
                 client.BaseAddress = new Uri(configuration["Services:IdeaApiUrl"]!);
-            });
+            })
+            // Atualizar a validação do nó vai com o token de quem registrou o resultado.
+            .ForwardUserToken();
+
+            services.AddLinkAccessClient();
 
             return services;
         }

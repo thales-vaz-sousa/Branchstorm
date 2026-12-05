@@ -1,9 +1,11 @@
+using BranchstormDomain.Security;
 using BranchstormDomain.Infrastructure.Database;
 using HypothesisServiceApi.Containers;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.AddBranchstormSecurity();
 builder.Services.AddDependencyInjectionContainers();
 builder.Services.AddOpenApi();
 
@@ -25,11 +27,12 @@ using (var scope = app.Services.CreateScope())
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.UseHttpsRedirection();
-app.UseAuthorization();
+// Autenticação, autorização (negar por padrão), limite de requisições, cabeçalhos e erros.
+app.UseBranchstormSecurity();
 
 app.MapControllers();
 

@@ -1,17 +1,22 @@
 using BranchstormDomain.Domain;
+using BranchstormDomain.Security;
 using BranchstormDomain.Util;
 using IdeaApiClassLibrary.Link.Entities;
 using IdeaApiClassLibrary.Link.Entities.Dtos;
 using IdeaApiClassLibrary.Link.Entities.Results;
 using IdeaApiClassLibrary.Link.Repositories;
+using IdeaApiClassLibrary.Link.Security;
 
 namespace IdeaApiClassLibrary.Link.Services
 {
     public class LinkService(
-        ILinkRepository linkRepository
+        ILinkRepository linkRepository,
+        ILinkAuthorizer authorizer
         ) : ILinkService
     {
-        public async Task<LinkResult> CreateAsync(LinkDto linkDto)
+        public const int MaxAccessCodes = 100;
+
+        public async Task<LinkResult> CreateAsync(LinkDto linkDto, string currentUserCode)
         {
             linkDto.ValidateDomain();
 
@@ -25,14 +30,22 @@ namespace IdeaApiClassLibrary.Link.Services
                 throw new ArgumentException("A solution or version link must have a father.", nameof(linkDto));
             }
 
-            if (!string.IsNullOrWhiteSpace(linkDto.FatherCode))
-            {
-                var father = await linkRepository.FindOneAsync(linkDto.FatherCode);
+            // Autor é sempre quem está no token, nunca o que veio no JSON.
+            linkDto.AutorCode = currentUserCode;
 
-                if (father is null)
+            if (linkDto.Type == LinkType.Problem)
+            {
+                // Problema numa equipe: só quem escreve na equipe (não avaliadores).
+                if (!string.IsNullOrWhiteSpace(linkDto.TeamCode))
                 {
-                    throw new ArgumentException($"Father link '{linkDto.FatherCode}' does not exist.", nameof(linkDto));
+                    await authorizer.EnsureCanWriteInTeamAsync(linkDto.TeamCode, currentUserCode);
                 }
+            }
+            else
+            {
+                // Filho: precisa poder escrever na árvore do pai e herda a equipe da raiz.
+                LinkOwnership root = await authorizer.EnsureCanWriteAsync(linkDto.FatherCode!, currentUserCode);
+                linkDto.TeamCode = root.TeamCode;
             }
 
             linkDto.Code = DeterministicGuid.Generate(linkDto).ToString();
@@ -40,46 +53,75 @@ namespace IdeaApiClassLibrary.Link.Services
             return await linkRepository.CreateAsync(linkDto);
         }
 
-        public Task<LinkResult?> FindOneAsync(string code)
+        public async Task<LinkResult> FindOneAsync(string code, string currentUserCode)
         {
-            if (string.IsNullOrWhiteSpace(code))
-            {
-                throw new ArgumentException("Code cannot be null or empty.", nameof(code));
-            }
+            await authorizer.EnsureCanReadAsync(code, currentUserCode);
 
-            return linkRepository.FindOneAsync(code);
+            return await linkRepository.FindOneAsync(code)
+                ?? throw new ResourceNotFoundException("Nó não encontrado.");
         }
 
-        public Task<IEnumerable<LinkResult>> FindTreeAsync(string code)
+        public async Task<IEnumerable<LinkResult>> FindTreeAsync(string code, string currentUserCode)
         {
-            if (string.IsNullOrWhiteSpace(code))
-            {
-                throw new ArgumentException("Code cannot be null or empty.", nameof(code));
-            }
+            await authorizer.EnsureCanReadAsync(code, currentUserCode);
 
-            return linkRepository.FindTreeAsync(code);
+            return await linkRepository.FindTreeAsync(code);
         }
 
-        public Task<LinkResult?> SelectAsync(string code, string? reason)
+        public async Task<LinkResult?> SelectAsync(string code, string? reason, string currentUserCode)
         {
-            if (string.IsNullOrWhiteSpace(code))
+            if (reason is { Length: > 2000 })
             {
-                throw new ArgumentException("Code cannot be null or empty.", nameof(code));
+                throw new ArgumentException("Reason must have at most 2000 characters.", nameof(reason));
             }
 
-            return linkRepository.SelectAsync(code, reason);
+            await authorizer.EnsureCanWriteAsync(code, currentUserCode);
+
+            return await linkRepository.SelectAsync(code, reason);
         }
 
-        public Task<LinkResult?> UpdateValidationAsync(string code, LinkValidationDto validationDto)
+        public async Task<LinkResult?> UpdateValidationAsync(string code, LinkValidationDto validationDto, string currentUserCode)
         {
-            if (string.IsNullOrWhiteSpace(code))
-            {
-                throw new ArgumentException("Code cannot be null or empty.", nameof(code));
-            }
-
             validationDto.ValidateDomain();
 
-            return linkRepository.UpdateValidationAsync(code, validationDto.Validation, validationDto.Reason);
+            await authorizer.EnsureCanWriteAsync(code, currentUserCode);
+
+            return await linkRepository.UpdateValidationAsync(code, validationDto.Validation, validationDto.Reason);
+        }
+
+        /// <summary>
+        /// Usado por Hipóteses e Feedback (com o token do usuário repassado): devolve só os nós
+        /// que o usuário pode ler, com a indicação de escrita.
+        /// </summary>
+        public async Task<IReadOnlyList<LinkAccess>> FindAccessAsync(IEnumerable<string> codes, string currentUserCode)
+        {
+            List<string> distinct = (codes ?? [])
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c.Trim())
+                .Distinct()
+                .ToList();
+
+            if (distinct.Count == 0)
+            {
+                throw new ArgumentException("codes query parameter is required.", nameof(codes));
+            }
+
+            if (distinct.Count > MaxAccessCodes)
+            {
+                throw new ArgumentException($"Maximum {MaxAccessCodes} codes allowed at once.", nameof(codes));
+            }
+
+            List<LinkAccess> result = [];
+            foreach (string code in distinct)
+            {
+                LinkAccess access = await authorizer.GetAccessAsync(code, currentUserCode);
+                if (access.CanRead)
+                {
+                    result.Add(access);
+                }
+            }
+
+            return result;
         }
     }
 }

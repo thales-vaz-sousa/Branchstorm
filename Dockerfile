@@ -40,6 +40,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
     HypothesisApi__BaseUrl=http://127.0.0.1:5159 \
     FeedbackApi__BaseUrl=http://127.0.0.1:5076 \
     Services__IdeaApiUrl=http://127.0.0.1:5221 \
+    Services__TeamApiUrl=http://127.0.0.1:5236 \
     DOTNET_GCHeapHardLimit=0x8000000
 
 EXPOSE 10000

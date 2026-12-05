@@ -6,7 +6,8 @@ namespace FeedbackApiClassLibrary.Feedback.Services;
 
 public interface IFeedbackService
 {
-    Task<FeedbackResult> CreateAsync(FeedbackDto feedbackDto);
+    /// <summary>O autor é o usuário do token (<paramref name="currentUserCode"/>), nunca o do JSON.</summary>
+    Task<FeedbackResult> CreateAsync(FeedbackDto feedbackDto, string currentUserCode);
     Task<IEnumerable<FeedbackResult>> FindAsync(FindFeedbacksQuery query);
-    Task<FeedbackResult> FindOneAsync(FindFeedbackQuery query);
+    Task<FeedbackResult?> FindOneAsync(FindFeedbackQuery query);
 }
