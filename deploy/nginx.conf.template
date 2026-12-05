@@ -12,13 +12,22 @@ http {
     sendfile      on;
     access_log    /dev/stdout;
 
+    # Não anunciar a versão do nginx (Server: nginx/1.x) para quem está mapeando o sistema.
+    server_tokens off;
+
     client_body_temp_path /tmp/client_temp;
     proxy_temp_path       /tmp/proxy_temp;
     fastcgi_temp_path     /tmp/fastcgi_temp;
     uwsgi_temp_path       /tmp/uwsgi_temp;
     scgi_temp_path        /tmp/scgi_temp;
 
-    # CORS: mapeia origens permitidas
+    # Corpo pequeno: a API só recebe JSON curto (títulos, descrições, comentários).
+    # Um corpo gigante é abuso, não uso normal (responde 413).
+    client_max_body_size 256k;
+    client_body_timeout  15s;
+    client_header_timeout 15s;
+
+    # CORS: mapeia origens permitidas. Nunca "*": só os endereços do nosso frontend.
     map $http_origin $cors_origin {
         default "";
         "http://localhost:4200" "http://localhost:4200";
@@ -27,16 +36,63 @@ http {
         "https://branchstorm-frontend.onrender.com" "https://branchstorm-frontend.onrender.com";
     }
 
+    # IP real do cliente para o limite de requisições. No Render o nginx fica atrás
+    # do proxy da plataforma, então $remote_addr é o IP do proxy. O último item do
+    # X-Forwarded-For é o que o proxy do Render acrescentou (o cliente só consegue
+    # forjar os itens anteriores).
+    map $http_x_forwarded_for $client_ip {
+        default $remote_addr;
+        "~(?<last_ip>[^,\s]+)\s*$" $last_ip;
+    }
+
+    # Limite por IP (força bruta, password spraying e abuso). 429 em vez de 503.
+    limit_req_zone $client_ip zone=api_por_ip:10m  rate=20r/s;
+    limit_req_zone $client_ip zone=auth_por_ip:10m rate=10r/m;
+    limit_req_status 429;
+    limit_conn_zone $client_ip zone=conn_por_ip:10m;
+    limit_conn_status 429;
+
     server {
         listen $PORT;
 
-        # CORS headers (contexto server é onde add_header é permitido)
+        limit_conn conn_por_ip 30;
+
+        # CORS headers (contexto server é onde add_header é permitido).
+        # Atenção: um add_header dentro de location apaga TODOS os add_header daqui.
+        # Por isso nenhuma location abaixo usa add_header.
         add_header Access-Control-Allow-Origin $cors_origin always;
         add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+        # X-User-Code continua aceito no preflight só para o frontend atual não quebrar
+        # (ele ainda envia o cabeçalho); o valor é descartado abaixo. Tirar daqui
+        # quando o frontend passar a mandar só o Authorization: Bearer.
         add_header Access-Control-Allow-Headers "Content-Type, X-User-Code, X-Correlation-Id, Authorization" always;
         add_header Access-Control-Allow-Credentials "true" always;
         add_header Access-Control-Max-Age 86400 always;
         add_header Vary Origin always;
+
+        # Cabeçalhos de segurança (Aula 15): instruções que o navegador obedece.
+        # A API só devolve JSON, então a CSP pode negar tudo.
+        add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cache-Control "no-store" always;
+
+        # Detalhes internos dos serviços não saem do gateway.
+        proxy_hide_header Server;
+        proxy_hide_header X-Powered-By;
+        proxy_hide_header X-AspNet-Version;
+
+        # Identidade nunca vem de um cabeçalho que o cliente escreve: quem diz quem
+        # é o usuário é o token (Authorization: Bearer), conferido em cada serviço.
+        proxy_set_header X-User-Code "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $client_ip;
 
         # Preflight CORS: responde aqui mesmo com 204. Sem isso o OPTIONS vai para
         # os serviços .NET, que respondem 405 e o navegador bloqueia a chamada.
@@ -46,43 +102,44 @@ http {
         }
 
         location = / {
+            default_type text/plain;
             return 200 "Branchstorm API gateway\n";
-            add_header Content-Type text/plain;
+        }
+
+        # Login (Google e afins): limite bem mais apertado, contra força bruta.
+        location /user/api/user/auth/ {
+            limit_req zone=auth_por_ip burst=5 nodelay;
+            proxy_pass http://127.0.0.1:5252/api/user/auth/;
         }
 
         location /user/ {
+            limit_req zone=api_por_ip burst=40 nodelay;
             proxy_pass http://127.0.0.1:5252/;
-            proxy_set_header Host $host;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
         }
 
         location /team/ {
+            limit_req zone=api_por_ip burst=40 nodelay;
             proxy_pass http://127.0.0.1:5236/;
-            proxy_set_header Host $host;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
         }
 
         location /idea/ {
+            limit_req zone=api_por_ip burst=40 nodelay;
             proxy_pass http://127.0.0.1:5221/;
-            proxy_set_header Host $host;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
         }
 
         location /hypothesis/ {
+            limit_req zone=api_por_ip burst=40 nodelay;
             proxy_pass http://127.0.0.1:5159/;
-            proxy_set_header Host $host;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
         }
 
         location /feedback/ {
+            limit_req zone=api_por_ip burst=40 nodelay;
             proxy_pass http://127.0.0.1:5076/;
-            proxy_set_header Host $host;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # Qualquer outro caminho: 404 sem corpo, nada de listar o que existe.
+        location / {
+            return 404;
         }
     }
 }
